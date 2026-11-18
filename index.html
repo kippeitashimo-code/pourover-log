@@ -404,6 +404,7 @@
       $, today, toDisplayDate, toSavedDate, TASTES, overallOf, scoreBarHtml,
       TASTE_MAX, tasteOf, radarSvg, factHtml, ratio, escapeHtml,
     } from './js/utils.js';
+    import { state } from './js/state.js';
 
     // ---------- Connection to the online database (Supabase) ----------
     // These two values are safe to be public: the database only lets each
@@ -415,27 +416,22 @@
     // Where brews were kept before syncing existed (only used for the one-time upload)
     const OLD_STORAGE_KEY = 'pourover-log-v1';
 
-    let user = null;
-    let brews = [];
-    let gear = []; // your equipment from Coffee Setup
-    let beans = []; // your beans from My Beans
-
     // A copy of your brews and equipment is also kept in this browser, so the app opens instantly
-    const cacheKey = () => `pourover-log-cache-${user.id}`;
-    const gearCacheKey = () => `pourover-log-gear-${user.id}`;
-    const beanCacheKey = () => `pourover-log-beans-${user.id}`;
+    const cacheKey = () => `pourover-log-cache-${state.user.id}`;
+    const gearCacheKey = () => `pourover-log-gear-${state.user.id}`;
+    const beanCacheKey = () => `pourover-log-beans-${state.user.id}`;
     function loadCache(key) {
       try { return JSON.parse(localStorage.getItem(key)) || []; }
       catch { return []; }
     }
     function cacheBrews() {
-      try { localStorage.setItem(cacheKey(), JSON.stringify(brews)); } catch {}
+      try { localStorage.setItem(cacheKey(), JSON.stringify(state.brews)); } catch {}
     }
     function cacheGear() {
-      try { localStorage.setItem(gearCacheKey(), JSON.stringify(gear)); } catch {}
+      try { localStorage.setItem(gearCacheKey(), JSON.stringify(state.gear)); } catch {}
     }
     function cacheBeans() {
-      try { localStorage.setItem(beanCacheKey(), JSON.stringify(beans)); } catch {}
+      try { localStorage.setItem(beanCacheKey(), JSON.stringify(state.beans)); } catch {}
     }
 
     function setStatus(text, isError = false) {
@@ -455,15 +451,15 @@
         db.from('beans').select('id, data'),
       ]);
       if (b.error) return setStatus('Offline: showing the last synced copy', true);
-      brews = b.data.map(row => ({ ...row.data, id: row.id }));
+      state.brews = b.data.map(row => ({ ...row.data, id: row.id }));
       cacheBrews();
       if (!g.error) {
-        gear = g.data.map(row => ({ ...row.data, id: row.id }));
+        state.gear = g.data.map(row => ({ ...row.data, id: row.id }));
         moveKettlesToOthers();
         cacheGear();
       }
       if (!bn.error) {
-        beans = bn.data.map(row => ({ ...row.data, id: row.id }));
+        state.beans = bn.data.map(row => ({ ...row.data, id: row.id }));
         cacheBeans();
       }
       render();
@@ -486,9 +482,9 @@
     // Kettles used to be their own category; now they're Others with the type "Kettle".
     // Moves any saved the old way (gear and brews), and saves the moved ones.
     function moveKettlesToOthers() {
-      const oldGear = gear.filter(g => g.category === 'kettle');
+      const oldGear = state.gear.filter(g => g.category === 'kettle');
       oldGear.forEach(g => { g.category = 'other'; g.type = 'Kettle'; });
-      const oldBrews = brews.filter(b => b.kettle || b.kettleId);
+      const oldBrews = state.brews.filter(b => b.kettle || b.kettleId);
       oldBrews.forEach(b => {
         if (b.kettleId) b.others = [...(b.others || []), { id: b.kettleId, name: b.kettle || '', type: 'Kettle' }];
         delete b.kettle;
@@ -540,9 +536,9 @@
     }
 
     const saveBrew = (brew, photoBlob, oldPhoto) => saveWithPhoto(brew, photoBlob, oldPhoto,
-      { find: (id) => brews.find(b => b.id === id), cache: cacheBrews, upload: uploadBrews });
+      { find: (id) => state.brews.find(b => b.id === id), cache: cacheBrews, upload: uploadBrews });
     const saveBean = (bean, photoBlob, oldPhoto) => saveWithPhoto(bean, photoBlob, oldPhoto,
-      { find: (id) => beans.find(b => b.id === id), cache: cacheBeans, upload: uploadBeans });
+      { find: (id) => state.beans.find(b => b.id === id), cache: cacheBeans, upload: uploadBeans });
 
     // ---------- Photos ----------
     // Photos are stored as files in Supabase Storage (not in the brew or bean itself, which would make it
@@ -566,7 +562,7 @@
     async function loadPhotoUrls() {
       // Links last a week; get fresh ones every day so an open tab never ends up with expired ones
       if (Date.now() - photoUrlsSince > 24 * 60 * 60 * 1000) { photoUrls.clear(); photoUrlsSince = Date.now(); }
-      const missing = [...new Set([...brews, ...beans].map(b => b.photo).filter(p => p && !photoUrls.has(p)))];
+      const missing = [...new Set([...state.brews, ...state.beans].map(b => b.photo).filter(p => p && !photoUrls.has(p)))];
       if (!missing.length) return;
       missing.forEach(p => photoUrls.set(p, null));
       const { data, error } = await db.storage.from(PHOTO_BUCKET).createSignedUrls(missing, 7 * 24 * 60 * 60);
@@ -620,11 +616,11 @@
     async function showSignedIn() {
       $('authView').hidden = true;
       $('appView').hidden = false;
-      $('userEmail').textContent = user.email;
+      $('userEmail').textContent = state.user.email;
       showPage();
-      brews = loadCache(cacheKey());
-      gear = loadCache(gearCacheKey());
-      beans = loadCache(beanCacheKey());
+      state.brews = loadCache(cacheKey());
+      state.gear = loadCache(gearCacheKey());
+      state.beans = loadCache(beanCacheKey());
       render();
       await offerLocalUpload();
       await fetchAll();
@@ -633,9 +629,9 @@
     function showSignedOut() {
       $('appView').hidden = true;
       $('authView').hidden = false;
-      brews = [];
-      gear = [];
-      beans = [];
+      state.brews = [];
+      state.gear = [];
+      state.beans = [];
       photoUrls.clear();
       // Start the next sign-in on the Brew Log page
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -644,10 +640,10 @@
     db.auth.onAuthStateChange((event, session) => {
       const newUser = session?.user || null;
       // A token refresh for the same person: nothing to do (but always draw the first screen)
-      if (event !== 'INITIAL_SESSION' && newUser?.id === user?.id) return;
-      user = newUser;
+      if (event !== 'INITIAL_SESSION' && newUser?.id === state.user?.id) return;
+      state.user = newUser;
       // setTimeout lets Supabase finish its own work before we query the database
-      setTimeout(() => user ? showSignedIn() : showSignedOut(), 0);
+      setTimeout(() => state.user ? showSignedIn() : showSignedOut(), 0);
     });
 
     function authMessage(text, isError = false) {
@@ -688,7 +684,7 @@
 
     // When you come back to the app (e.g. switch tabs or reopen it on your phone), grab the latest brews
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && user) fetchAll();
+      if (!document.hidden && state.user) fetchAll();
     });
 
     // Coffee-growing countries, used for the Origin suggestions
@@ -755,7 +751,7 @@
       // A dot on the filter button reminds you some brews are hidden, even when the panel is closed
       $('filterBtn').classList.toggle('has-badge', !!(q || day));
 
-      let shown = brews.filter(b => {
+      let shown = state.brews.filter(b => {
         const haystack = [b.bean, b.roaster, b.origin, b.variety, b.process, b.brewer, b.grinder, b.filter,
           ...(b.others || []).map(o => o.name), b.notes].join(' ').toLowerCase();
         return (!q || haystack.includes(q))
@@ -768,7 +764,7 @@
         : sort === 'old' ? (a.brewDate || '').localeCompare(b.brewDate || '')
         : (b.brewDate || '').localeCompare(a.brewDate || ''));
 
-      if (!brews.length) {
+      if (!state.brews.length) {
         $('list').innerHTML = `<div class="empty">No brews yet. Click <b>+ New brew</b> to log your first one.</div>`;
       } else if (!shown.length) {
         $('list').innerHTML = `<div class="empty">No brews match your search.</div>`;
@@ -809,7 +805,7 @@
       const cal = { month: '' }; // the month on show, as "YYYY-MM"
       cal.draw = () => {
         const [y, m] = cal.month.split('-').map(Number);
-        const brewDays = new Set(brews.map(b => b.brewDate).filter(Boolean));
+        const brewDays = new Set(state.brews.map(b => b.brewDate).filter(Boolean));
         // The typed day is selected; with no full date typed, today is selected
         const typed = toSavedDate(input().value.trim());
         const picked = /^\d{4}-\d{2}-\d{2}$/.test(typed) ? typed : today();
@@ -879,11 +875,11 @@
 
     // Fill the variety and bean autocompletes with values you've used before
     function refreshDropdowns() {
-      const unique = (key) => [...new Set(brews.map(b => b[key]).filter(Boolean))].sort();
+      const unique = (key) => [...new Set(state.brews.map(b => b[key]).filter(Boolean))].sort();
       $('varietyList').innerHTML = [...new Set([...unique('variety'), ...VARIETIES])].map(v => `<option>${escapeHtml(v)}</option>`).join('');
       // Beans: most recently brewed first, with the roaster and origin as a hint
       const beans = new Map();
-      [...brews].sort((a, b) => (b.brewDate || '').localeCompare(a.brewDate || ''))
+      [...state.brews].sort((a, b) => (b.brewDate || '').localeCompare(a.brewDate || ''))
         .forEach(b => { if (b.bean && !beans.has(b.bean.trim().toLowerCase())) beans.set(b.bean.trim().toLowerCase(), b); });
       $('beanList').innerHTML = [...beans.values()].map(b =>
         `<option value="${escapeHtml(b.bean.trim())}">${escapeHtml([b.roaster, b.origin].filter(Boolean).join(' · '))}</option>`).join('');
@@ -893,7 +889,7 @@
     function latestBrewOf(bean) {
       const name = bean.trim().toLowerCase();
       if (!name) return null;
-      return brews.filter(b => (b.bean || '').trim().toLowerCase() === name)
+      return state.brews.filter(b => (b.bean || '').trim().toLowerCase() === name)
         .sort((a, b) => (b.brewDate || '').localeCompare(a.brewDate || ''))[0] || null;
     }
 
@@ -1109,7 +1105,7 @@
         p.discard();
         p.blob = blob;
         p.previewUrl = URL.createObjectURL(blob);
-        p.path = `${user.id}/${crypto.randomUUID()}.jpg`; // a fresh name, so the old photo stays until Save
+        p.path = `${state.user.id}/${crypto.randomUUID()}.jpg`; // a fresh name, so the old photo stays until Save
         p.draw();
       }
 
@@ -1187,14 +1183,14 @@
       GEAR_SELECTS.forEach(category => {
         const id = f[category + 'Id'];
         const origId = formOrig[category + 'Id'] || '', origName = formOrig[category] || '';
-        const item = gear.find(g => g.id === id);
+        const item = state.gear.find(g => g.id === id);
         if (id === KEEP) { f[category] = origName; f[category + 'Id'] = origId; }
         else if (!item) { f[category] = ''; f[category + 'Id'] = ''; }
         else f[category] = id === origId && origName ? origName : gearLabel(item);
       });
       f.others = [...$('othersPick').querySelectorAll('input:checked')].map(box => {
         const old = (formOrig.others || []).find(o => o.id === box.value);
-        const item = gear.find(g => g.id === box.value);
+        const item = state.gear.find(g => g.id === box.value);
         return old?.name ? old : item ? { id: item.id, name: gearLabel(item), type: item.type || '' } : null;
       }).filter(Boolean);
       return f;
@@ -1205,13 +1201,13 @@
       const photoBlob = formPhoto.take();
       let brew, oldPhoto = '';
       if (editingId) {
-        const i = brews.findIndex(b => b.id === editingId);
-        oldPhoto = brews[i].photo || '';
-        brew = brews[i] = { ...brews[i], ...data };
+        const i = state.brews.findIndex(b => b.id === editingId);
+        oldPhoto = state.brews[i].photo || '';
+        brew = state.brews[i] = { ...state.brews[i], ...data };
         delete brew.rating; // replaced by "overall"
       } else {
         brew = { id: crypto.randomUUID(), ...data };
-        brews.push(brew);
+        state.brews.push(brew);
       }
       cacheBrews();
       render();
@@ -1221,8 +1217,8 @@
     $('deleteBtn').onclick = () => {
       if (!confirm('Delete this brew?')) return;
       const id = editingId;
-      const photo = brews.find(b => b.id === id)?.photo;
-      brews = brews.filter(b => b.id !== id);
+      const photo = state.brews.find(b => b.id === id)?.photo;
+      state.brews = state.brews.filter(b => b.id !== id);
       cacheBrews();
       $('dlg').close();
       render();
@@ -1230,7 +1226,7 @@
     };
 
     $('dupBtn').onclick = () => {
-      const original = brews.find(b => b.id === editingId);
+      const original = state.brews.find(b => b.id === editingId);
       $('dlg').close();
       openForm(original, 'copy');
     };
@@ -1301,10 +1297,10 @@
       return brand && !name.toLowerCase().startsWith(brand.toLowerCase()) ? `${brand} ${name}`.trim() : name || brand;
     }
     const othersLabel = (g) => g.type ? `${gearLabel(g)} (${g.type})` : gearLabel(g);
-    const activeGear = (category) => gear.filter(g => g.category === category && !g.archived)
+    const activeGear = (category) => state.gear.filter(g => g.category === category && !g.archived)
       .sort((a, b) => gearLabel(a).localeCompare(gearLabel(b)));
     function brewsUsing(item) {
-      return brews.filter(b => item.category === 'other'
+      return state.brews.filter(b => item.category === 'other'
         ? (b.others || []).some(o => o.id === item.id)
         : b[item.category + 'Id'] === item.id);
     }
@@ -1334,7 +1330,7 @@
     $('addGearBtn').onclick = $('gearFabBtn').onclick = () => openGearForm(null, GEAR_CATEGORIES[0].key);
     $('gearGroups').onclick = (e) => {
       const row = e.target.closest('[data-gear-id]');
-      if (row) openGearForm(gear.find(g => g.id === row.dataset.gearId));
+      if (row) openGearForm(state.gear.find(g => g.id === row.dataset.gearId));
     };
 
     // ----- The add/edit equipment popup -----
@@ -1444,17 +1440,17 @@
       for (const k in f) f[k] = f[k].trim();
       let item;
       if (editingGearId) {
-        const i = gear.findIndex(g => g.id === editingGearId);
+        const i = state.gear.findIndex(g => g.id === editingGearId);
         if (i < 0) return;
-        const before = gear[i];
-        item = gear[i] = { ...before, ...f };
+        const before = state.gear[i];
+        item = state.gear[i] = { ...before, ...f };
         if (item.category !== 'other') item.type = '';
         renameInBrews(before, item);
       } else {
         // The category is read directly: when it's fixed (disabled), the form leaves it out
         item = { id: crypto.randomUUID(), ...f, category: $('gearCategory').value, source: gearSource, archived: false };
         if (item.category !== 'other') item.type = '';
-        gear.push(item);
+        state.gear.push(item);
       }
       cacheGear();
       render();
@@ -1463,7 +1459,7 @@
     };
 
     $('gearDeleteBtn').onclick = () => {
-      const item = gear.find(g => g.id === editingGearId);
+      const item = state.gear.find(g => g.id === editingGearId);
       if (!item) return;
       const used = brewsUsing(item).length;
       const question = used
@@ -1472,7 +1468,7 @@
       if (!confirm(question)) return;
       $('gearDlg').close();
       if (used) item.archived = true; // hidden, but kept so old brews stay linked
-      else gear = gear.filter(g => g !== item);
+      else state.gear = state.gear.filter(g => g !== item);
       cacheGear();
       render();
       if (used) uploadGear([item]);
@@ -1491,8 +1487,8 @@
 
     // New brews start with the gear from your last brew (if it's still in your setup)
     function lastGearChoice() {
-      const last = brews[brews.length - 1] || {};
-      const active = (id) => gear.some(g => g.id === id && !g.archived);
+      const last = state.brews[state.brews.length - 1] || {};
+      const active = (id) => state.gear.some(g => g.id === id && !g.archived);
       const choice = { others: (last.others || []).filter(o => active(o.id)).map(o => ({ id: o.id })) };
       GEAR_SELECTS.forEach(category => {
         if (active(last[category + 'Id'])) choice[category + 'Id'] = last[category + 'Id'];
@@ -1515,7 +1511,7 @@
       const sel = form.elements.namedItem(category + 'Id');
       const items = activeGear(category);
       const origId = formOrig[category + 'Id'] || '', origName = formOrig[category] || '';
-      const old = gear.find(g => g.id === origId);
+      const old = state.gear.find(g => g.id === origId);
       let extra = '';
       if (!items.some(g => g.id === origId)) {
         if (old) extra = option(old.id, `${origName || gearLabel(old)} (removed from setup)`);
@@ -1562,9 +1558,9 @@
     // Beans that past brews use are never erased: deleting one marks it `archived`.
     const BEAN_FIELDS = ['name', ...BEAN_DETAILS]; // copied onto a brew (`name` becomes the brew's `bean`)
     const nameKey = (s) => (s || '').trim().toLowerCase();
-    const activeBeans = () => beans.filter(b => !b.archived)
+    const activeBeans = () => state.beans.filter(b => !b.archived)
       .sort((a, b) => (b.roastDate || '').localeCompare(a.roastDate || '') || (a.name || '').localeCompare(b.name || ''));
-    const brewsWithBean = (bean) => brews.filter(b => b.beanId === bean.id);
+    const brewsWithBean = (bean) => state.brews.filter(b => b.beanId === bean.id);
     // The bean in My Beans with this name (ignoring case and extra spaces), if any
     const beanNamed = (name) => nameKey(name) ? activeBeans().find(b => nameKey(b.name) === nameKey(name)) : null;
 
@@ -1584,7 +1580,7 @@
     // Brews with a bean name that isn't linked to My Beans yet, grouped by name
     function unlinkedBeanNames() {
       const names = new Map();
-      brews.forEach(b => {
+      state.brews.forEach(b => {
         if (b.beanId || !nameKey(b.bean)) return;
         const key = nameKey(b.bean);
         if (!names.has(key)) names.set(key, []);
@@ -1616,7 +1612,7 @@
     }
     $('beanItems').onclick = (e) => {
       const row = e.target.closest('[data-bean-id]');
-      if (row) openBeanForm(beans.find(b => b.id === row.dataset.beanId));
+      if (row) openBeanForm(state.beans.find(b => b.id === row.dataset.beanId));
     };
     $('addBeanBtn').onclick = $('beanFabBtn').onclick = () => openBeanForm(null);
 
@@ -1638,7 +1634,7 @@
       if (!linked.length) return;
       if (!confirm(`Add ${added.length} bean(s) to My Beans and link ${linked.length} past brew(s) to them?`)) return;
       plan.forEach(p => p.list.forEach(b => b.beanId = p.bean.id));
-      beans.push(...added);
+      state.beans.push(...added);
       cacheBeans();
       cacheBrews();
       render();
@@ -1710,15 +1706,15 @@
       const photoBlob = beanPhoto.take();
       let item, oldPhoto = '';
       if (editingBeanId) {
-        const i = beans.findIndex(b => b.id === editingBeanId);
+        const i = state.beans.findIndex(b => b.id === editingBeanId);
         if (i < 0) return;
-        const before = beans[i];
+        const before = state.beans[i];
         oldPhoto = before.photo || '';
-        item = beans[i] = { ...before, ...f };
+        item = state.beans[i] = { ...before, ...f };
         updateBeanInBrews(before, item);
       } else {
         item = { id: crypto.randomUUID(), ...f, archived: false };
-        beans.push(item);
+        state.beans.push(item);
       }
       cacheBeans();
       render();
@@ -1727,7 +1723,7 @@
     };
 
     $('beanDeleteBtn').onclick = () => {
-      const item = beans.find(b => b.id === editingBeanId);
+      const item = state.beans.find(b => b.id === editingBeanId);
       if (!item) return;
       const used = brewsWithBean(item).length;
       const question = used
@@ -1736,7 +1732,7 @@
       if (!confirm(question)) return;
       $('beanDlg').close();
       if (used) item.archived = true; // hidden, but kept so old brews stay linked
-      else beans = beans.filter(b => b !== item);
+      else state.beans = state.beans.filter(b => b !== item);
       cacheBeans();
       render();
       if (used) uploadBeans([item]);
@@ -1753,7 +1749,7 @@
     // ----- Choosing a bean in the brew form -----
     // The button shows which bean is linked
     function drawBeanPickBtn() {
-      const bean = beans.find(b => b.id === form.beanId.value);
+      const bean = state.beans.find(b => b.id === form.beanId.value);
       $('beanPickBtn').textContent = bean
         ? `My Beans: ${bean.name}${bean.archived ? ' (removed)' : ''} ▾`
         : 'Choose from My Beans';
@@ -1784,7 +1780,7 @@
                 ${sub ? `<span class="gear-sub">${escapeHtml(sub)}</span>` : ''}
               </button>`;
           }).join('')
-        : `<div class="gear-empty">${beans.some(b => !b.archived) ? 'No matches' : 'No beans yet. Add one below.'}</div>`;
+        : `<div class="gear-empty">${state.beans.some(b => !b.archived) ? 'No matches' : 'No beans yet. Add one below.'}</div>`;
     }
 
     $('beanPickBtn').onclick = () => {
@@ -1802,7 +1798,7 @@
     $('beanPickList').onclick = (e) => {
       const btn = e.target.closest('[data-bean-id]');
       if (!btn) return;
-      pickBean(beans.find(b => b.id === btn.dataset.beanId));
+      pickBean(state.beans.find(b => b.id === btn.dataset.beanId));
       $('beanPickDlg').close();
     };
     $('beanPickNone').onclick = () => { pickBean(null); $('beanPickDlg').close(); };
@@ -1884,13 +1880,13 @@
     });
     $('list').onclick = (e) => {
       const item = e.target.closest('[data-id]');
-      if (item) openForm(brews.find(b => b.id === item.dataset.id), 'edit');
+      if (item) openForm(state.brews.find(b => b.id === item.dataset.id), 'edit');
     };
     ['q', 'sort'].forEach(id => $(id).oninput = render);
 
     // ---------- Backup: export / import ----------
     $('exportBtn').onclick = () => {
-      const blob = new Blob([JSON.stringify(brews, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(state.brews, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `brewbook-${today()}.json`;
@@ -1902,9 +1898,9 @@
       if (!file) return;
       try {
         const incoming = JSON.parse(await file.text());
-        const known = new Set(brews.map(b => b.id));
+        const known = new Set(state.brews.map(b => b.id));
         const added = incoming.filter(b => b.id && !known.has(b.id));
-        brews.push(...added);
+        state.brews.push(...added);
         cacheBrews();
         render();
         if (added.length) uploadBrews(added);
