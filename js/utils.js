@@ -32,7 +32,7 @@ export function daysSince(date, until = today()) {
   if (!date) return null;
   return Math.round((new Date(until + 'T00:00:00') - new Date(date + 'T00:00:00')) / 86400000);
 }
-// Tasting scores, each 1–10 (0 = not scored yet)
+// Tasting scores, each 1–5 (0 = not scored yet)
 export const TASTES = [['body', 'Body'], ['acidity', 'Acidity'], ['sweetness', 'Sweetness'], ['bitterness', 'Bitterness'], ['clarity', 'Clarity']];
 const SHORT_TASTES = { sweetness: 'Sweet', bitterness: 'Bitter' }; // shorter names for the small chart on the cards
 // Older brews had a 1–5 star "rating" instead of "overall", so double it
