@@ -29,7 +29,7 @@ I work as a barista. Pour-over taste shifts with small changes: the beans, days 
 
 | | Choice | Why |
 | --- | --- | --- |
-| Frontend | `index.html` (vanilla HTML / JS) plus `style.css`, no build step | The app is small, and a few plain files are easy to read, change and deploy. GitHub Pages can serve it as is. |
+| Frontend | Vanilla HTML / CSS / JS: `index.html`, `style.css` and ES modules in `js/` (one file per page or job), no build step | The app is small, and plain files are easy to read, change and deploy. The browser loads the modules itself, so GitHub Pages can serve them as is. |
 | Backend | [Supabase](https://supabase.com/) (Auth, Postgres, Storage) | Sign-in, a database and file storage without running my own server. Row Level Security keeps users' data apart. |
 | Data model | One `data` **jsonb** column per row | Adding a field to the form needs no database migration. The tables only hold `id`, `user_id` and `data`. |
 | Score scale | Backward-compatible reads (`overallOf`, `tasteOf`) | The scales changed (1–5 stars → 1–10 overall, 1–10 → 1–5 tasting). Old brews are converted when read, so stored data never has to be rewritten. |
@@ -56,7 +56,7 @@ Use a local server rather than opening the file directly: sign-up confirmation e
 
 1. Create a project on Supabase.
 2. Open SQL Editor, paste all of [`supabase/setup.sql`](supabase/setup.sql) and run it. It is safe to run more than once.
-3. Replace `SUPABASE_URL` and `SUPABASE_KEY` in `index.html` with your project's URL and publishable key.
+3. Replace `SUPABASE_URL` and `SUPABASE_KEY` in `js/sync.js` with your project's URL and publishable key.
 4. In Authentication → URL Configuration, add your app's URL (e.g. `http://localhost:8000/**`) to Redirect URLs.
 
 ## What's next
