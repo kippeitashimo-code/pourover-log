@@ -11,6 +11,27 @@ export const today = () => {
 // Dates are saved as 2026-10-23 (sorts correctly) but shown as 2026/10/23
 export const toDisplayDate = (d) => (d || '').replaceAll('-', '/');
 export const toSavedDate = (d) => (d || '').replaceAll('/', '-');
+// Date fields: type digits only and the slashes are added for you.
+// "20261023" → 2026/10/23
+export function formatDate(value) {
+  const d = value.replace(/\D/g, '').slice(0, 8);
+  return [d.slice(0, 4), d.slice(4, 6), d.slice(6, 8)].filter(Boolean).join('/');
+}
+export function isValidDate(value) {
+  if (!value) return true; // empty is fine
+  const m = value.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
+  if (!m) return false;
+  const date = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00`);
+  return date.getMonth() + 1 === Number(m[2]) && date.getDate() === Number(m[3]);
+}
+export function checkDate(input) {
+  input.setCustomValidity(isValidDate(input.value) ? '' : 'Enter a full date, like 2026/10/23');
+}
+// Whole days from a "YYYY-MM-DD" date to today (or to another date)
+export function daysSince(date, until = today()) {
+  if (!date) return null;
+  return Math.round((new Date(until + 'T00:00:00') - new Date(date + 'T00:00:00')) / 86400000);
+}
 // Tasting scores, each 1–10 (0 = not scored yet)
 export const TASTES = [['body', 'Body'], ['acidity', 'Acidity'], ['sweetness', 'Sweetness'], ['bitterness', 'Bitterness'], ['clarity', 'Clarity']];
 const SHORT_TASTES = { sweetness: 'Sweet', bitterness: 'Bitter' }; // shorter names for the small chart on the cards
