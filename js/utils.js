@@ -75,3 +75,5 @@ const FACT_ICONS = {
 export const factHtml = (icon, text) => `<li><svg viewBox="0 0 24 24" aria-hidden="true">${FACT_ICONS[icon]}</svg><span>${text}</span></li>`;
 export const ratio = (dose, water) => (dose > 0 && water > 0) ? `1:${(water / dose).toFixed(1)}` : '—';
 export const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Makes search forgiving: "Mahlkönig V60-02" → "mahlkonigv6002" (no accents, spaces or symbols)
+export const searchKey = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
