@@ -29,7 +29,7 @@
 
 | | 選択 | 理由 |
 | --- | --- | --- |
-| Frontend | `index.html`（素の HTML / JavaScript）と `style.css`、build なし | 規模が小さく、少数の素のファイルなら読む・直す・deploy するのが簡単。GitHub Pages でそのまま配信できます。 |
+| Frontend | 素の HTML / CSS / JavaScript：`index.html`、`style.css`、`js/` の ES modules（ページや役割ごとに1ファイル）、build なし | 規模が小さく、素のファイルなら読む・直す・deploy するのが簡単。module はブラウザが自分で読み込むので、GitHub Pages でそのまま配信できます。 |
 | Backend | [Supabase](https://supabase.com/)（Auth、Postgres、Storage） | 自前の server を持たずに、ログイン・database・ファイル保存がそろいます。Row Level Security でユーザーごとのデータを分離。 |
 | データ構造 | 1 行に 1 つの **jsonb** 列 `data` | フォームに項目を足しても database の migration が不要。table は `id`、`user_id`、`data` だけです。 |
 | 評価スケール | 後方互換の読み出し（`overallOf`、`tasteOf`） | 途中で評価の段階を変更しました（星 1–5 → 総合 1–10、テイスティング 1–10 → 1–5）。古い記録は読むときに換算するので、保存済みデータを書き換える必要がありません。 |
@@ -56,7 +56,7 @@ python3 -m http.server 8000   # http://localhost:8000 を開く
 
 1. Supabase で project を作成。
 2. SQL Editor に [`supabase/setup.sql`](supabase/setup.sql) を全部貼り付けて実行（何度実行しても安全です）。
-3. `index.html` の `SUPABASE_URL` と `SUPABASE_KEY` を、自分の project の URL と publishable key に置き換え。
+3. `js/sync.js` の `SUPABASE_URL` と `SUPABASE_KEY` を、自分の project の URL と publishable key に置き換え。
 4. Authentication → URL Configuration の Redirect URLs に、アプリの URL（例: `http://localhost:8000/**`）を追加。
 
 ## 今後やりたいこと
